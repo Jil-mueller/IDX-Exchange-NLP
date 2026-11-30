@@ -429,3 +429,187 @@ This project develops a collection of NLP tools for understanding real-estate li
 By combining structured property filter extraction, listing signal extraction, machine-learning-based intent classification, extractive summarization, and answerability checking, the system provides a foundation for making real-estate search information more structured and interpretable.
 
 Future work can focus on improving extraction accuracy, expanding training data, improving summary quality, supporting additional search filters, and validating system performance using independently collected real-world data.
+
+# IDX Exchange NLP API
+
+A REST API built with **FastAPI** that exposes natural language processing and real estate listing analysis functionality. This project integrates previously developed NLP components into a single API for searching listings, understanding user queries, extracting property information, generating summaries, and checking listing text for potential compliance concerns.
+
+## Features
+
+- **Query understanding:** Parses natural-language real estate searches and identifies relevant search criteria and intent.
+- **Entity extraction:** Extracts property details such as bedrooms, bathrooms, price, square footage, and amenities.
+- **Listing summarization:** Generates concise summaries of real estate listings.
+- **Compliance checking:** Identifies potentially problematic language in listing descriptions for further review.
+- **Listing search:** Supports BM25 keyword search and semantic search.
+- **Signal extraction:** Identifies structured listing signals, including amenities, property condition, financing terms, and location features.
+- **Response caching:** Uses an in-memory cache with a 60-second time-to-live.
+- **Rate limiting:** Limits requests to 10 per second per client IP address.
+- **Logging:** Records API requests, response statuses, processing times, cache activity, and errors.
+- **Interactive documentation:** Provides automatically generated Swagger UI and OpenAPI documentation.
+
+## Technologies
+
+- Python
+- FastAPI
+- Pydantic
+- Uvicorn
+- Pandas
+- BM25
+- Sentence Transformers
+- FAISS
+- Docker
+
+## API Endpoints
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/` | Returns API information. |
+| GET | `/health` | Checks API health. |
+| POST | `/parse-query` | Parses a natural-language real estate search query. |
+| POST | `/extract-entities` | Extracts property entities from text. |
+| POST | `/summarize` | Generates a listing summary. |
+| POST | `/check-compliance` | Checks listing text for potential compliance concerns. |
+| POST | `/search` | Searches listings using BM25 or semantic search. |
+| POST | `/extract-signals` | Extracts structured signals from listing descriptions. |
+
+## Getting Started
+
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/Jil-mueller/IDX-Exchange-NLP.git
+cd IDX-Exchange-NLP
+```
+
+### 2. Create and activate a virtual environment
+
+Windows PowerShell:
+
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+```
+
+### 3. Install dependencies
+
+```bash
+pip install -r requirements.txt
+```
+
+### 4. Run the API locally
+
+```bash
+uvicorn main:app --reload
+```
+
+The API will be available at:
+
+- API: http://127.0.0.1:8000
+- Swagger UI: http://127.0.0.1:8000/docs
+- OpenAPI schema: http://127.0.0.1:8000/openapi.json
+
+## Running with Docker
+
+### 1. Build the Docker image
+
+From the project root:
+
+```bash
+docker build -t idx-exchange-api .
+```
+
+### 2. Start the container
+
+```bash
+docker run -p 8000:8000 idx-exchange-api
+```
+
+### 3. Access the API
+
+Open http://localhost:8000/docs to interact with the API through Swagger UI.
+
+To stop the container, press `CTRL+C` in the terminal running it.
+
+## Example API Requests
+
+### Parse a search query
+
+```json
+{
+  "query": "Show me 3 bedroom homes in San Diego under $500,000"
+}
+```
+
+### Extract property entities
+
+```json
+{
+  "text": "Beautiful 3 bedroom, 2 bathroom home with a swimming pool, priced at $450,000 and 2,000 square feet."
+}
+```
+
+### Search listings
+
+```json
+{
+  "query": "spacious home with swimming pool and backyard",
+  "top_k": 5,
+  "method": "bm25"
+}
+```
+
+The search method can be `bm25` or `semantic`.
+
+### Extract listing signals
+
+```json
+{
+  "listing_id": 12345,
+  "text": "Renovated 3 bedroom, 2 bathroom home with a swimming pool and a two-car garage."
+}
+```
+
+## Caching, Rate Limiting, and Logging
+
+- Responses from the six POST endpoints are cached in memory.
+- Cached responses expire after 60 seconds.
+- The API allows up to 10 requests per second per client IP address.
+- Requests exceeding the rate limit receive HTTP `429 Too Many Requests`.
+- Request activity and errors are recorded through Python logging.
+
+**Implementation note:** The cache and rate limiter are in-memory and process-local. They reset when the application restarts and are not shared between multiple workers or container instances.
+
+## Project Structure
+
+```text
+IDX-Exchange-NLP/
+│
+├── main.py
+├── Dockerfile
+├── .dockerignore
+├── .gitignore
+├── requirements.txt
+├── README.md
+│
+├── scripts/
+│   ├── query_understanding.py
+│   ├── entity_extractor.py
+│   ├── listing_summarizer.py
+│   ├── compliance_checker.py
+│   ├── semantic_search.py
+│   └── signal_extraction.py
+│
+└── data/
+    └── processed/
+        ├── listing_sample.csv
+        └── signal_taxonomy.json
+```
+
+*The structure above highlights the main API components; the repository may contain additional scripts and data files.*
+
+## Notes and Limitations
+
+- The API depends on the project's processed listing data and signal taxonomy being available at the expected paths.
+- Semantic search may require additional model resources.
+- In-memory caching and rate limiting are intended for this project implementation and are not distributed across multiple application instances.
+- Compliance results are screening indicators and should not be treated as legal determinations.

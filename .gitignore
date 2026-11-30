@@ -4,3 +4,20 @@ __pycache__/
 .ipynb_checkpoints/
 data/raw/*.sql
 data/processed/listing_signals.json.json
+*.py[cod]
+*.pyo
+.env
+.env.*
+# Python testing
+.pytest_cache/
+
+# Logs
+*.log
+
+# Large database dumps
+*.sql
+
+# Model artifacts
+*.pkl
+*.joblib
+.idea/
