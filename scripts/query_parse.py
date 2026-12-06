@@ -247,20 +247,16 @@ class QueryParser:
     @staticmethod
     def _parse_additional_filters(text, filters):
         # Property types
-        property_types = {
-            "condo": ["condos", "condo"],
-            "townhouse": ["townhouses", "townhome", "townhomes"],
-            "single_family": [
-                "single family homes",
-                "single family houses",
-                "single family",
-            ],
-        }
+        normalized_text = text.lower().replace("-", " ").strip()
 
-        for property_type, phrases in property_types.items():
-            if any(phrase in text for phrase in phrases):
-                filters["property_type"] = property_type
-                break
+        if re.search(r"\btown(?:house|home)s?\b", normalized_text):
+            filters["property_type"] = "townhouse"
+
+        elif re.search(r"\b(condo|condos|condominium|condominiums)\b", normalized_text):
+            filters["property_type"] = "condo"
+
+        elif re.search(r"\b(single family|house|houses|home|homes)\b", normalized_text):
+            filters["property_type"] = "single_family"
 
         # Square footage
         sqft = re.search(

@@ -169,6 +169,218 @@ def get_semantic_searcher():
 
 print(f"BM25 search index ready: {len(remarks)} listings")
 
+
+# --------------------------------------------------
+# Structured listing filters for Week 11
+# --------------------------------------------------
+
+def normalize_text(value):
+    """Normalize text for simple listing comparisons."""
+
+    if value is None:
+        return ""
+
+    return str(value).lower().replace("_", " ").strip()
+
+
+
+def matches_listing_filters(listing, filters):
+    """
+    Check whether a listing satisfies the supported
+    structured filters returned by QueryUnderstanding.
+    """
+
+    remarks_text = normalize_text(listing.get("remarks", ""))
+
+    applied_filters = []
+    unsupported_filters = []
+    matches = True
+
+    # ----------------------------------------------
+    # 1. Numeric filters
+    # ----------------------------------------------
+
+    numeric_filters = {
+        "beds": ("beds", "exact"),
+        "beds_min": ("beds", "min"),
+        "beds_max": ("beds", "max"),
+        "baths": ("baths", "exact"),
+        "baths_min": ("baths", "min"),
+        "baths_max": ("baths", "max"),
+        "price_min": ("price", "min"),
+        "price_max": ("price", "max"),
+    }
+
+    for filter_name, (column, comparison) in numeric_filters.items():
+
+        value = filters.get(filter_name)
+
+        if value is None:
+            continue
+
+        if column not in listing:
+            unsupported_filters.append(filter_name)
+            continue
+
+        applied_filters.append(filter_name)
+
+        listing_value = pd.to_numeric(
+            pd.Series([listing[column]]),
+            errors="coerce"
+        ).iloc[0]
+
+        if pd.isna(listing_value):
+            matches = False
+            continue
+
+        if comparison == "exact" and listing_value != value:
+            matches = False
+
+        elif comparison == "min" and listing_value < value:
+            matches = False
+
+        elif comparison == "max" and listing_value > value:
+            matches = False
+
+    # ----------------------------------------------
+    # 2. City filter
+    # ----------------------------------------------
+
+    city = filters.get("city")
+
+    if city:
+
+        if "L_City" not in listing:
+            unsupported_filters.append("city")
+
+        else:
+            applied_filters.append("city")
+
+            listing_city = normalize_text(listing["L_City"])
+
+            if normalize_text(city) != listing_city:
+                matches = False
+
+    # ----------------------------------------------
+    # 3. Positive and negative amenities
+    # ----------------------------------------------
+
+    amenity_aliases = {
+        "pool": ["pool", "swimming pool"],
+        "garage": ["garage"],
+        "garden": ["garden"],
+        "fireplace": ["fireplace", "fire place"],
+        "basement": ["basement"],
+        "balcony": ["balcony"],
+        "waterfront": ["waterfront", "water front"],
+        "patio": ["patio"],
+        "yard": ["yard", "backyard"],
+        "air conditioning": [
+            "air conditioning",
+            "central air",
+            "a/c"
+        ],
+        "gated community": [
+            "gated community",
+            "gated communities"
+        ],
+        "tennis court": [
+            "tennis court",
+            "tennis courts"
+        ],
+        "fitness center": [
+            "fitness center",
+            "fitness centres",
+            "fitness centre"
+        ],
+        "dog park": ["dog park"],
+        "walking trails": [
+            "walking trails",
+            "walking trail"
+        ],
+    }
+
+    def amenity_found(amenity):
+
+        normalized = normalize_text(amenity)
+
+        phrases = amenity_aliases.get(
+            normalized,
+            [normalized]
+        )
+
+        return any(
+            phrase in remarks_text
+            for phrase in phrases
+        )
+
+    # Required amenities
+    for amenity in (filters.get("amenities") or []):
+
+        applied_filters.append(f"amenity:{amenity}")
+
+        if not amenity_found(amenity):
+            matches = False
+
+    # Excluded amenities
+    for amenity in (filters.get("exclude_amenities") or []):
+
+        applied_filters.append(f"exclude:{amenity}")
+
+        if amenity_found(amenity):
+            matches = False
+
+    # ----------------------------------------------
+    # 4. Additional text-based filters
+    # ----------------------------------------------
+
+    text_filter_groups = [
+        "nearby_places",
+        "features",
+        "condition",
+        "view"
+    ]
+
+    for group in text_filter_groups:
+
+        for value in (filters.get(group) or []):
+
+            phrase = normalize_text(value)
+
+            applied_filters.append(f"{group}:{value}")
+
+            if phrase not in remarks_text:
+                matches = False
+
+    # ----------------------------------------------
+    # 5. Filters that cannot currently be verified
+    # ----------------------------------------------
+
+    unavailable_filters = [
+        "property_type",
+        "sqft_min",
+        "sqft_max",
+        "garage_spaces",
+        "hoa_max",
+        "no_hoa",
+        "investment_property",
+        "rental_income",
+        "price_reduced"
+    ]
+
+    for field in unavailable_filters:
+
+        value = filters.get(field)
+
+        if value is not None and value is not False:
+            unsupported_filters.append(field)
+
+    # ----------------------------------------------
+    # 6. Return results
+    # ----------------------------------------------
+
+    return matches, applied_filters, unsupported_filters
+
 # Initialize signal extractor
 signal_extractor = SignalExtractor(taxonomy, entity_extractor)
 
@@ -392,29 +604,54 @@ def check_compliance(request: ComplianceRequest):
 # Listing search endpoint
 # --------------------------------------------------
 
+
 @app.post("/search")
 def search_listings(request: SearchRequest):
 
     payload = request.model_dump()
 
-    cached, result = get_cached_response("search", payload)
+    cached, result = get_cached_response(
+        "search",
+        payload
+    )
 
     if cached:
         return result
 
+    # ----------------------------------------------
+    # Step 1: Understand the natural-language query
+    # ----------------------------------------------
+
+    understanding = query_understanding.understand(
+        request.query
+    )
+
+    filters = understanding["filters"]
+
+    # ----------------------------------------------
+    # Step 2: Select search method
+    # ----------------------------------------------
+
     if request.method == "bm25":
         searcher = bm25_searcher
+
     else:
         searcher = get_semantic_searcher()
 
+    # ----------------------------------------------
+    # Step 3: Retrieve ranked search candidates
+    # ----------------------------------------------
+
     search_results = searcher.search(
         request.query,
-        top_k=request.top_k
+        top_k=len(remarks)
     )
 
     results = []
+    applied_filters = []
+    unsupported_filters = []
 
-    # Match remarks to their original listing rows
+    # Map remarks back to original listing rows
     remark_indices = defaultdict(list)
 
     for index, remark in enumerate(remarks):
@@ -422,31 +659,71 @@ def search_listings(request: SearchRequest):
 
     used_indices = defaultdict(int)
 
+    # ----------------------------------------------
+    # Step 4: Apply structured filters
+    # ----------------------------------------------
+
     for remark, score in search_results:
 
         matching_indices = remark_indices[remark]
+
         occurrence = used_indices[remark]
 
         listing_index = matching_indices[occurrence]
+
         used_indices[remark] += 1
 
         listing = json.loads(
             listings_df.iloc[listing_index].to_json()
         )
 
+        matches, applied, unsupported = (
+            matches_listing_filters(
+                listing,
+                filters
+            )
+        )
+
+        for field in applied:
+            if field not in applied_filters:
+                applied_filters.append(field)
+
+        for field in unsupported:
+            if field not in unsupported_filters:
+                unsupported_filters.append(field)
+
+        if not matches:
+            continue
+
         results.append({
             "listing": listing,
             "score": score
         })
 
+        # Stop once enough matching results are found
+        if len(results) >= request.top_k:
+            break
+
+    # ----------------------------------------------
+    # Step 5: Build API response
+    # ----------------------------------------------
+
     result = {
         "query": request.query,
         "method": request.method,
         "total_results": len(results),
+        "parsed_filters": filters,
+        "applied_filters": applied_filters,
+        "unsupported_filters": unsupported_filters,
+        "intent": understanding["intent"],
         "results": results
     }
 
-    save_cached_response("search", payload, result)
+    save_cached_response(
+        "search",
+        payload,
+        result
+    )
 
     return result
 

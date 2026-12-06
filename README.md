@@ -2,11 +2,13 @@
 
 ## Project Overview
 
-This project focuses on developing Natural Language Processing (NLP) tools for real-estate listing data and search queries.
+This project develops Natural Language Processing (NLP) tools and an interactive search application for real-estate listing data.
 
 The goal is to make real-estate information easier to understand and search by extracting meaningful information from property descriptions, identifying the intent behind natural-language search queries, generating concise listing summaries, and determining whether search queries can be answered.
 
-The project combines rule-based parsing, signal extraction, machine learning, and text summarization to process real-estate data.
+The project combines rule-based parsing, signal extraction, machine learning, text summarization, keyword search, and semantic search into an integrated application.
+
+A FastAPI backend provides access to the NLP and search functionality, while a Streamlit frontend allows users to interact with the system through a web-based interface. Users can enter natural-language property searches, compare BM25 keyword search with semantic search, view AI-generated listing summaries, and explore search performance through an analytics dashboard.
 
 ## Project Objectives
 
@@ -32,6 +34,13 @@ The project combines rule-based parsing, signal extraction, machine learning, an
 - **ROUGE** – Evaluation of generated summaries.
 - **MySQL** – Real-estate listing data storage.
 - **Git and GitHub** – Version control.
+- **FastAPI** – Backend API development.
+- **Streamlit** – Interactive web application and frontend.
+- **Uvicorn** – Running the FastAPI application.
+- **Requests** – Communicating between the Streamlit frontend and API.
+- **BM25** – Keyword-based listing search.
+- **Sentence Transformers** – Generating text embeddings for semantic search.
+- **FAISS** – Efficient similarity search over text embeddings.
 
 ## Project Structure
 
@@ -584,12 +593,14 @@ The search method can be `bm25` or `semantic`.
 ```text
 IDX-Exchange-NLP/
 │
+├── app/
+│   └── streamlit_app.py
+│
 ├── main.py
+├── requirements.txt
 ├── Dockerfile
 ├── .dockerignore
 ├── .gitignore
-├── requirements.txt
-├── README.md
 │
 ├── scripts/
 │   ├── query_understanding.py
@@ -599,10 +610,12 @@ IDX-Exchange-NLP/
 │   ├── semantic_search.py
 │   └── signal_extraction.py
 │
-└── data/
-    └── processed/
-        ├── listing_sample.csv
-        └── signal_taxonomy.json
+├── data/
+│   ├── raw/
+│   ├── processed/
+│   └── models/
+│
+└── README.md
 ```
 
 *The structure above highlights the main API components; the repository may contain additional scripts and data files.*
@@ -613,3 +626,88 @@ IDX-Exchange-NLP/
 - Semantic search may require additional model resources.
 - In-memory caching and rate limiting are intended for this project implementation and are not distributed across multiple application instances.
 - Compliance results are screening indicators and should not be treated as legal determinations.
+
+# Streamlit Frontend and Search Application
+
+## Overview
+
+The Streamlit frontend provides an interactive interface for using the IDX Exchange NLP API. It connects the previously developed NLP components into a single application that allows users to search real-estate listings using natural language.
+
+The frontend communicates with the FastAPI backend through HTTP requests and displays the results in an organized web interface.
+
+## Features
+
+- **Natural-Language Search:** Users can enter property searches using everyday language.
+- **Query Understanding:** Displays extracted property filters and predicted query intent.
+- **BM25 Keyword Search:** Retrieves listings based on keyword relevance.
+- **Semantic Search:** Retrieves listings based on semantic similarity between search queries and listing descriptions.
+- **Side-by-Side Comparison:** Displays BM25 and semantic search results next to each other for comparison.
+- **Listing Summarization:** Generates concise AI-based summaries of individual property listings.
+- **Search Analytics Dashboard:** Tracks search activity, average response time, and results returned by each search method.
+- **User Feedback:** Allows users to mark listing results as helpful or not helpful.
+
+## Running the Application
+
+The application requires both the FastAPI backend and Streamlit frontend to be running.
+
+### 1. Start the FastAPI Backend
+
+Open a terminal in the project root directory and run:
+
+```bash
+uvicorn main:app --reload
+```
+
+The API will be available at:
+
+- API: http://127.0.0.1:8000
+- Swagger UI: http://127.0.0.1:8000/docs
+
+### 2. Start the Streamlit Frontend
+
+Open a second terminal in the project root directory, activate the virtual environment, and run:
+
+```bash
+streamlit run app/streamlit_app.py
+```
+
+Streamlit will open the application in a browser.
+
+### 3. Using the Search Application
+
+1. Enter a natural-language real-estate search query.
+2. Adjust the number of results to display.
+3. Submit the search.
+4. Review the extracted query information.
+5. Compare BM25 and semantic search results side by side.
+6. View generated summaries and full listing details.
+7. Submit feedback on listing results.
+8. Review search performance and user feedback in the analytics dashboard.
+
+## Search Analytics
+
+The analytics dashboard provides an overview of application activity and search performance.
+
+Metrics include:
+
+| Metric | Description |
+|---|---|
+| Total Searches | Number of searches performed during the current session. |
+| Average Response Time | Average recorded search latency. |
+| User Satisfaction Proxy | Percentage of submitted feedback marked helpful. |
+| Semantic Results | Number of results returned by semantic search. |
+| BM25 Results | Number of results returned by keyword search. |
+
+The dashboard also includes visualizations for search response times, result counts by search method, user feedback, and search history.
+
+These metrics provide insight into application usage and performance. Result counts alone do not measure search accuracy or relevance.
+
+## Implementation Notes and Limitations
+
+- The Streamlit frontend depends on the FastAPI backend being available.
+- Search results are limited to the listings in the processed sample dataset.
+- Structured filtering is applied to supported listing fields. Filters that cannot be supported by the available dataset are identified rather than treated as successfully applied.
+- Amenity matching uses listing description text, so results may not always represent verified structured property attributes.
+- Search analytics and feedback are stored in Streamlit session state and are not permanently persisted.
+- Search latency and result counts are operational metrics, not direct measures of search accuracy.
+- Semantic search requires the associated embedding model and search resources to be available.
